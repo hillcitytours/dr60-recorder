@@ -152,13 +152,13 @@ fieldset.opt{border:1px solid var(--line);border-radius:12px;padding:8px 10px 10
     <li><div><b>Two-stage transistor mic amp.</b> A first-order low cut at about 818 Hz that thins the low end (A-046), a 77 Hz coupling corner, and asymmetric soft clipping, negative peaks first near +9 dBFS (A-051).</div></li>
     <li><div><b>AGC limiter.</b> Unity below a hard knee at −1 dBFS, a few ms of clipped onset on sudden loud sounds, release about 1.4 s (A-028).</div></li>
     <li><div><b>OKI MSM7702 codec.</b> Band-pass about 225 to 2550 Hz, 6 kHz sampling, 8-bit µ-law, full-scale clamp (S-002, A-026, A-027). Some 3 to 3.5 kHz content still folds down as aliasing.</div></li>
-    <li><div><b>VAS in the DSP.</b> Always on, no switch. Peak threshold −40 dBFS at sensitivity 3, 3 dB per step (A-022). Pauses about 0.4 s after the sound drops below it: fitted to your own DR60's counter on video. The project assumed 1.0 s (A-023). The first 20 ms of a sound after a pause is lost, with abrupt splices (A-024). <em>The threshold, hang and onset values are assumptions.</em></div></li>
+    <li><div><b>VAS in the DSP.</b> Always on, no switch. Peak threshold −40 dBFS at sensitivity 3, 3 dB per step (A-022). Pauses about 0.5 s after the sound drops below it, fitted to your own DR60's counter across four recordings (range 0.4 to 0.7 s). The project assumed 1.0 s (A-023). The first 20 ms of a sound after a pause is lost, with abrupt splices (A-024). <em>The threshold, hang and onset values are assumptions.</em></div></li>
     <li><div><b>CELP coder on the MN1931712BB DSP.</b> 4 kbit/s, documented in the service manual (S-002). <em>The coder itself is unknown. This one is a class match: 20 ms frames of 80 bits (A-040), 8th-order LPC, a pitch predictor, a 2-pulse codebook and a postfilter.</em></div></li>
     <li><div><b>16 Mbit flash.</b> 60 minutes or 99 items, counted in stored time, so VAS pauses cost nothing (A-038).</div></li>
     <li><div><b>Codec output.</b> 8-bit µ-law, then the receive low-pass, which passes the low end (A-027).</div></li>
     <li><div><b>Speed control.</b> 0.6, 0.8, 1, 1.2 and 1.4× (the ±40 % spec read as speed), with the pitch moving with the speed (A-054). <em>The mechanism is unconfirmed.</em></div></li>
     <li><div><b>Volume and NJM2113 amp.</b> A 50 kΩ linear control, 22.7 dB at the top, a 159 Hz corner, clipping near a 1.15 V ceiling (A-031, A-044). Turning it up distorts like the real one.</div></li>
-    <li><div><b>Speaker or earphone.</b> A 2.8 cm 8 Ω speaker modelled as a 750 Hz resonance with a rising shelf (A-010, low confidence). The earphone jack bypasses the amp, with 120 and 280 Hz corners (A-032).</div></li>
+    <li><div><b>Speaker or earphone.</b> A 2.8 cm 8 Ω speaker modelled as a 750 Hz resonance with a rising shelf (A-010), plus a +14 dB peak at 2.25 kHz. The peak was fitted to your DR60's own record-and-play video, which cut the model's error from 6.5 to 1.9 dB between 600 and 2600 Hz. <em>Captured through a phone mic in a room, so it lumps the unit's mic and speaker together.</em> The earphone jack bypasses the amp, with 120 and 280 Hz corners (A-032).</div></li>
   </ol>
 </section>
 
@@ -308,6 +308,7 @@ const pad2=n=>String(n).padStart(2,'0');
 
 /* audio: stages 10-13 */
 const rbj=(type,f,fs,Q)=>{const w=2*Math.PI*f/fs,cs=Math.cos(w),al=Math.sin(w)/(2*Q),a0=1+al,b0=type=='lp'?(1-cs)/2:(1+cs)/2,b1=type=='lp'?1-cs:-(1+cs);return[[b0/a0,b1/a0,b0/a0],[1,-2*cs/a0,(1-al)/a0]]};
+const rpeak=(f,g,Q,fs)=>{const A=Math.pow(10,g/40),w=2*Math.PI*f/fs,cs=Math.cos(w),al=Math.sin(w)/(2*Q),a0=1+al/A;return[[(1+al*A)/a0,-2*cs/a0,(1-al*A)/a0],[1,-2*cs/a0,(1-al/A)/a0]]};
 const ihp1=(fc,fs)=>{const k=Math.tan(Math.PI*fc/fs),b0=1/(1+k);return[[b0,-b0],[1,(k-1)/(k+1)]]};
 const ishelf=(fz,fp,fs)=>{const K=2*fs,wz=2*Math.PI*fz,wp=2*Math.PI*fp,n=1+K/wp;return[[(1+K/wz)/n,(1-K/wz)/n],[1,(1-K/wp)/n]]};
 const spkGain=p=>p*13.6/(1+5*p*(1-p));               // NJM2113, 22.7 dB at the top, loaded 50k law (A-031, A-044)
@@ -318,11 +319,11 @@ function ac(){
   const r1=I(rbj('lp',2800,fs,.5412)),r2=I(rbj('lp',2800,fs,1.3066));r1.connect(r2);      // receive low-pass (A-027), passes DC
   const spkPre=ctx.createGain(),h159=I(ihp1(159,fs)),ws=ctx.createWaveShaper();
   const cv=new Float32Array(4097);for(let i=0;i<4097;i++){const v=(i/2048-1)*2.3;cv[i]=Math.sign(v)*knee(Math.abs(v),1.15,.85)/1.15}ws.curve=cv; // 1.15 V ceiling, knee at 0.85 (A-031)
-  const res=I(rbj('hp',750,fs,1.8)),sh=I(ishelf(780,1310,fs)),spkN=ctx.createGain();     // speaker template (A-010)
-  let pk=0;for(let f=100;f<3000;f+=5){const x=f/750,h=x*x/Math.hypot(1-x*x,x/1.8),s=Math.hypot(1,f/780)/Math.hypot(1,f/1310);pk=Math.max(pk,h*s)}spkN.gain.value=1/pk;
+  const res=I(rbj('hp',750,fs,1.8)),sh=I(ishelf(780,1310,fs)),pq=I(rpeak(2250,14,1.4,fs)),spkN=ctx.createGain(); // speaker template (A-010) + a 2.25 kHz peak fitted to a real unit's playback
+  let pk=0;for(let f=100;f<3000;f+=5){const x=f/750,h=x*x/Math.hypot(1-x*x,x/1.8),s=Math.hypot(1,f/780)/Math.hypot(1,f/1310),A=Math.pow(10,14/40),y=f/2250,q=Math.hypot(1-y*y,y*A/1.4)/Math.hypot(1-y*y,y/(A*1.4));pk=Math.max(pk,h*s*q)}spkN.gain.value=1/pk;
   const earPre=ctx.createGain(),e1=I(ihp1(120,fs)),e2=I(ihp1(280,fs));                    // earphone corners (A-032)
   const spkSw=ctx.createGain(),earSw=ctx.createGain(),master=ctx.createGain();master.gain.value=.9;
-  r2.connect(spkPre);spkPre.connect(h159);h159.connect(ws);ws.connect(res);res.connect(sh);sh.connect(spkN);spkN.connect(spkSw);spkSw.connect(master);
+  r2.connect(spkPre);spkPre.connect(h159);h159.connect(ws);ws.connect(res);res.connect(sh);sh.connect(pq);pq.connect(spkN);spkN.connect(spkSw);spkSw.connect(master);
   r2.connect(earPre);earPre.connect(e1);e1.connect(e2);e2.connect(earSw);earSw.connect(master);master.connect(ctx.destination);
   out={recon:r1,spkPre,earPre,spkSw,earSw};applyOut(true);return ctx;
 }
@@ -347,7 +348,7 @@ function stopSrc(){if(P){P.manual=true;try{P.src.stop()}catch(e){}P.src.disconne
 function seek(t){if(!P)return;const{idx}=P;startPlay(idx,t)}
 
 /* recording: VAS (stage 5) at the 6 kHz PCM, then the coder */
-const HANG=2400,ONSET=120;                            // hang 0.4 s, fitted to a real unit's counter on video (A-023 assumed 1.0 s); A-024 onset 20 ms, no pre-roll
+const HANG=3000,ONSET=120;                            // hang 0.5 s, fitted to a real unit's counter on four recordings (0.4-0.7 s; A-023 assumed 1.0 s); A-024 onset 20 ms, no pre-roll
 const vasThr=()=>Math.pow(10,(-40+(3-st.sens)*3)/20); // A-022: peak -34/-37/-40/-43/-46 dBFS at levels 1-5
 function canRec(){if(items.length>=MAXI||remain()<.02){flash('FULL');return false}return true}
 function newRec(src,front){rec={enc:new Enc(CFG2),front,frames:[],buf:[],g:{on:true,hang:HANG,onset:0},vasPause:false,src};mode='rec';showRemain=false} // A-025 starts recording
@@ -428,7 +429,7 @@ function render(){
 }
 function hint(){
   if(st.hold)return'HOLD is on. Slide it off to use the buttons.';
-  if(rec)return rec.src==='file'?'Running the file through the mic chain…':(st.vasOn?'VAS pauses recording 0.4 s after sound stops (lamp flashes); the first 20 ms of the next sound is lost. ':'')+'Press REC to stop. MODE shows time left.';
+  if(rec)return rec.src==='file'?'Running the file through the mic chain…':(st.vasOn?'VAS pauses recording 0.5 s after sound stops (lamp flashes); the first 20 ms of the next sound is lost. ':'')+'Press REC to stop. MODE shows time left.';
   if(erase)return erase.all?'Press ERASE to delete all unlocked items. Turn dial back for one item. Tap dial to cancel.':'Press ERASE again to delete this item. Turn dial forward for ALL. Tap dial to cancel.';
   if(setStep===1)return'Turn dial to set mic sensitivity 1–5, tap dial to set.';
   if(setStep)return'Clock follows your phone. Turn the dial on 12H/24H to switch. MODE steps on.';
