@@ -152,7 +152,7 @@ fieldset.opt{border:1px solid var(--line);border-radius:12px;padding:8px 10px 10
     <li><div><b>Two-stage transistor mic amp.</b> A first-order low cut at about 818 Hz that thins the low end (A-046), a 77 Hz coupling corner, and asymmetric soft clipping, negative peaks first near +9 dBFS (A-051).</div></li>
     <li><div><b>AGC limiter.</b> Unity below a hard knee at −1 dBFS, a few ms of clipped onset on sudden loud sounds, release about 1.4 s (A-028).</div></li>
     <li><div><b>OKI MSM7702 codec.</b> Band-pass about 225 to 2550 Hz, 6 kHz sampling, 8-bit µ-law, full-scale clamp (S-002, A-026, A-027). Some 3 to 3.5 kHz content still folds down as aliasing.</div></li>
-    <li><div><b>VAS in the DSP.</b> Always on, no switch. Peak threshold −40 dBFS at sensitivity 3, 3 dB per step (A-022). Pauses after 1.0 s below it (A-023). The first 20 ms of a sound after a pause is lost, with abrupt splices (A-024). <em>The threshold, hang and onset values are assumptions.</em></div></li>
+    <li><div><b>VAS in the DSP.</b> Always on, no switch. Peak threshold −40 dBFS at sensitivity 3, 3 dB per step (A-022). Pauses about 0.4 s after the sound drops below it: fitted to your own DR60's counter on video. The project assumed 1.0 s (A-023). The first 20 ms of a sound after a pause is lost, with abrupt splices (A-024). <em>The threshold, hang and onset values are assumptions.</em></div></li>
     <li><div><b>CELP coder on the MN1931712BB DSP.</b> 4 kbit/s, documented in the service manual (S-002). <em>The coder itself is unknown. This one is a class match: 20 ms frames of 80 bits (A-040), 8th-order LPC, a pitch predictor, a 2-pulse codebook and a postfilter.</em></div></li>
     <li><div><b>16 Mbit flash.</b> 60 minutes or 99 items, counted in stored time, so VAS pauses cost nothing (A-038).</div></li>
     <li><div><b>Codec output.</b> 8-bit µ-law, then the receive low-pass, which passes the low end (A-027).</div></li>
@@ -347,7 +347,7 @@ function stopSrc(){if(P){P.manual=true;try{P.src.stop()}catch(e){}P.src.disconne
 function seek(t){if(!P)return;const{idx}=P;startPlay(idx,t)}
 
 /* recording: VAS (stage 5) at the 6 kHz PCM, then the coder */
-const HANG=6000,ONSET=120;                            // A-023 hang 1.0 s, A-024 onset 20 ms with no pre-roll
+const HANG=2400,ONSET=120;                            // hang 0.4 s, fitted to a real unit's counter on video (A-023 assumed 1.0 s); A-024 onset 20 ms, no pre-roll
 const vasThr=()=>Math.pow(10,(-40+(3-st.sens)*3)/20); // A-022: peak -34/-37/-40/-43/-46 dBFS at levels 1-5
 function canRec(){if(items.length>=MAXI||remain()<.02){flash('FULL');return false}return true}
 function newRec(src,front){rec={enc:new Enc(CFG2),front,frames:[],buf:[],g:{on:true,hang:HANG,onset:0},vasPause:false,src};mode='rec';showRemain=false} // A-025 starts recording
@@ -428,7 +428,7 @@ function render(){
 }
 function hint(){
   if(st.hold)return'HOLD is on. Slide it off to use the buttons.';
-  if(rec)return rec.src==='file'?'Running the file through the mic chain…':(st.vasOn?'VAS pauses recording 1 s after sound stops (lamp flashes); the first 20 ms of the next sound is lost. ':'')+'Press REC to stop. MODE shows time left.';
+  if(rec)return rec.src==='file'?'Running the file through the mic chain…':(st.vasOn?'VAS pauses recording 0.4 s after sound stops (lamp flashes); the first 20 ms of the next sound is lost. ':'')+'Press REC to stop. MODE shows time left.';
   if(erase)return erase.all?'Press ERASE to delete all unlocked items. Turn dial back for one item. Tap dial to cancel.':'Press ERASE again to delete this item. Turn dial forward for ALL. Tap dial to cancel.';
   if(setStep===1)return'Turn dial to set mic sensitivity 1–5, tap dial to set.';
   if(setStep)return'Clock follows your phone. Turn the dial on 12H/24H to switch. MODE steps on.';
