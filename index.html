@@ -98,6 +98,7 @@ header p{margin:6px 0 0;color:var(--mut);font-size:15px}
 <section class="sw" aria-label="Slide switches and jack">
   <fieldset><legend>HOLD</legend><div class="seg" id="swHold"><button data-v="off">Off</button><button data-v="on">Hold</button></div></fieldset>
   <fieldset><legend>SPEED CONTROL</legend><div class="seg" id="swSpd"><button data-v="off">Off</button><button data-v="on">On</button></div></fieldset>
+  <fieldset style="grid-column:1/-1"><legend>MIC SENSITIVITY (1 = loud sounds only · 3 = normal · 5 = picks up quiet sounds)</legend><div class="seg" id="swSens"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></fieldset>
   <fieldset style="grid-column:1/-1"><legend>MODE SELECT</legend><div class="seg" id="swMode"><button data-v="norm">Normal</button><button data-v="vas">VAS</button><button data-v="flock">F.LOCK</button><button data-v="clock">Clock / mic set</button></div></fieldset>
   <fieldset style="grid-column:1/-1"><legend>Earphone jack (2.5 mm, 16 Ω)</legend><div class="seg" id="swEar"><button data-v="off">Speaker</button><button data-v="on">Earphone in</button></div></fieldset>
 </section>
@@ -237,6 +238,8 @@ class Front{
 const $=i=>document.getElementById(i);
 const MAXS=3600,MAXI=99,SPEEDS=[.75,.88,1,1.25,1.5];
 const st=Object.assign({sens:3,speed:3,vol:.7,ear:false,beep:true,h24:false,modeSel:'norm',speedSw:false,hold:false},(()=>{try{return JSON.parse(localStorage.getItem('dr60s')||'{}')}catch(e){return{}}})());
+const swMap={swHold:'hold',swSpd:'speedSw',swSens:'sens',swMode:'modeSel',swEar:'ear'};
+const setSens=()=>{if(rec&&rec.front)rec.front.g=Math.pow(10,SENS_DB[st.sens-1]/20)*1.6;saveSt()};
 const saveSt=()=>{try{localStorage.setItem('dr60s',JSON.stringify(st))}catch(e){}};
 let items=[],sel=0,mode='stop',msg=null,rec=null,P=null,paused=null,erase=null,lockArm=false,setStep=0,showRemain=false,info=null,ctx=null,out=null,cache=new Map();
 
@@ -357,7 +360,7 @@ function render(){
   $('micI').textContent='MIC '+st.sens;$('spdI').textContent='SPEED '+st.speed;$('spdI').className=st.speedSw?'on':'';$('earI').className=st.ear?'on':'';
   const L=$('lamp');L.className='lamp'+(rec?(rec.vasPause?' on blink':' on'):'');
   $('hint').textContent=hint();
-  document.querySelectorAll('.seg').forEach(g=>{const key={swHold:'hold',swSpd:'speedSw',swMode:'modeSel',swEar:'ear'}[g.id];g.querySelectorAll('button').forEach(b=>{const v=b.dataset.v,val=st[key];b.setAttribute('aria-pressed',String(typeof val==='boolean'?(v==='on')===val:v===val))})});
+  document.querySelectorAll('.seg').forEach(g=>{const key=swMap[g.id];g.querySelectorAll('button').forEach(b=>{const v=b.dataset.v,val=st[key];b.setAttribute('aria-pressed',String(typeof val==='boolean'?(v==='on')===val:v===String(val)))})});
   $('volI').style.transform=`rotate(${-135+st.vol*270}deg)`;
 }
 function hint(){
@@ -399,7 +402,7 @@ function turn(dir,fast){
   if(!guard())return;ac();info=null;
   if(rec)return;
   if(erase){erase.all=dir>0;beep();render();return}
-  if(setStep===1){st.sens=Math.max(1,Math.min(5,st.sens+dir));saveSt();render();return}
+  if(setStep===1){st.sens=Math.max(1,Math.min(5,st.sens+dir));setSens();render();return}
   if(setStep===3){st.h24=!st.h24;saveSt();render();return}
   if(P){
     if(st.speedSw&&!P.scan){st.speed=Math.max(1,Math.min(5,st.speed+dir));saveSt();const p=pos();P.off=p;P.t0=ctx.currentTime;P.rate=rate();P.src.playbackRate.value=P.rate;render();return}
@@ -441,10 +444,10 @@ function dialHold(){
   k.onpointerup=k.onpointercancel=()=>{down=false;saveSt()};
   k.onkeydown=e=>{const d=e.key==='ArrowUp'||e.key==='ArrowRight'?.05:e.key==='ArrowDown'||e.key==='ArrowLeft'?-.05:0;if(d){e.preventDefault();st.vol=Math.max(0,Math.min(1,st.vol+d));applyOut();saveSt();render()}};
 }
-const swMap={swHold:'hold',swSpd:'speedSw',swMode:'modeSel',swEar:'ear'};
 for(const id in swMap)$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;const key=swMap[id],v=b.dataset.v;
   if(key!=='hold'&&key!=='ear'&&st.hold){flash('HOLD');render();return}
-  st[key]=typeof st[key]==='boolean'?v==='on':v;
+  st[key]=key==='sens'?+v:typeof st[key]==='boolean'?v==='on':v;
+  if(key==='sens'){setSens();flash('MIC '+st.sens,1000)}
   if(key==='modeSel'){lockArm=false;setStep=0;erase=null}
   if(key==='speedSw'&&P){P.off=pos();P.t0=ctx.currentTime;P.rate=rate();P.src.playbackRate.value=P.rate}
   saveSt();applyOut();render()};
