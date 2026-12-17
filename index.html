@@ -145,7 +145,7 @@ fieldset.opt{border:1px solid var(--line);border-radius:12px;padding:8px 10px 10
   <p class="note">A real DR60 has no VAS switch: it always pauses in silence. Off records everything.</p>
   <fieldset class="opt"><legend>Phone mic calibration: <b id="calV">+20 dB</b></legend><input type="range" id="cal" min="-10" max="40" step="1" aria-label="Phone mic calibration in dB"></fieldset>
   <fieldset class="opt"><legend>Phone playback boost: <b id="boostV">+12 dB</b></legend><input type="range" id="boost" min="0" max="24" step="1" aria-label="Phone playback boost in dB"></fieldset>
-  <p class="note">Extra loudness after the DR60 model, to make up for a phone speaker. A limiter stops it from distorting your phone, so the DR60's own sound is unchanged.</p>
+  <p class="note">Extra loudness after the DR60 model, to make up for a phone speaker. A limiter stops it from distorting your phone, but above 0 dB it also squashes loud parts, which makes the background hiss sound louder. For A/B tests against a real DR60, set this to 0 and turn up your phone's own volume.</p>
   <p class="note">Phones and the DR60 put full scale at different loudness: about 90 dB SPL on the DR60. +20 dB is my estimate for a typical phone mic. Raise it if speech at arm's length won't trigger VAS at level 3; lower it if normal speech hits the limiter.</p>
 
   <h3>The signal chain being emulated</h3>
@@ -270,8 +270,8 @@ class Front{
     this.norm=1/((1000/Math.hypot(1000,818))*(1000/Math.hypot(1000,77))/Math.hypot(1,1000/top)); // unity at 1 kHz
     this.hiss=Math.pow(10,-62/20)*Math.sqrt((fs/2)/2700);                              // A-048: -62 dBFS in 300-3000 Hz
     this.env=0;this.atk=1-Math.exp(-1/(fs*.001));this.rel=Math.exp(-1/(fs*1.4));this.kn=Math.pow(10,-1/20); // A-028: knee -1 dBFS, release ~1.4 s
-    const lo=Math.min(2800,fs*.42),lo2=Math.min(3300,fs*.45);
-    this.b=[bq('hp',225,fs,.5412),bq('hp',225,fs,1.3066),bq('lp',lo,fs,.5412),bq('lp',lo,fs,1.3066),bq('lp',lo2,fs,.7071)]; // A-027: ~225-2550 Hz band
+    const lo=Math.min(2900,fs*.42);
+    this.b=[bq('hp',225,fs,.5412),bq('hp',225,fs,1.3066),bq('lp',lo,fs,.5098),bq('lp',lo,fs,.6013),bq('lp',lo,fs,.9),bq('lp',lo,fs,2.5629)]; // A-027: flat to ~2550 Hz, steep top (8th order), matched to a real unit side by side
     this.step=fs/SR;this.n=0;this.next=0;this.prev=0;this.out=[];this.spare=null;
   }
   gauss(){if(this.spare!==null){const s=this.spare;this.spare=null;return s}const u=Math.random()||1e-12,v=Math.random(),r=Math.sqrt(-2*Math.log(u));this.spare=r*Math.sin(2*Math.PI*v);return r*Math.cos(2*Math.PI*v)}
@@ -280,7 +280,7 @@ class Front{
     x=x>0?knee(x,7.16,.8):-knee(-x,2.87,.65);                                          // A-051: +17.1 / +9.15 dBFS
     if(x>this.env)this.env+=(x-this.env)*this.atk;else this.env*=this.rel;               // half-wave, positive peaks (A-036)
     if(this.env>this.kn)x*=this.kn/this.env;
-    x=b[4](b[3](b[2](b[1](b[0](x)))));
+    x=b[5](b[4](b[3](b[2](b[1](b[0](x))))));
     while(this.next<=this.n){const f=this.next-(this.n-1);this.out.push(mu8(this.prev+(x-this.prev)*f));this.next+=this.step}
     this.prev=x;this.n++}}
 }
@@ -319,7 +319,7 @@ const earGain=p=>p*26.4/(26.4+50*p*(1-p));           // earphone follower branch
 function ac(){
   if(ctx)return ctx;
   ctx=new (window.AudioContext||window.webkitAudioContext)();const fs=ctx.sampleRate,I=c=>ctx.createIIRFilter(c[0],c[1]);
-  const r1=I(rbj('lp',2800,fs,.5412)),r2=I(rbj('lp',2800,fs,1.3066));r1.connect(r2);      // receive low-pass (A-027), passes DC
+  const r1=I(rbj('lp',2900,fs,.5176)),r1b=I(rbj('lp',2900,fs,.7071)),r2=I(rbj('lp',2900,fs,1.9319));r1.connect(r1b);r1b.connect(r2); // receive low-pass (A-027), flat to ~2550 Hz, passes DC
   const spkPre=ctx.createGain(),h159=I(ihp1(159,fs)),ws=ctx.createWaveShaper();
   const cv=new Float32Array(4097);for(let i=0;i<4097;i++){const v=(i/2048-1)*2.3;cv[i]=Math.sign(v)*knee(Math.abs(v),1.15,.85)/1.15}ws.curve=cv; // 1.15 V ceiling, knee at 0.85 (A-031)
   const res=I(rbj('hp',750,fs,1.8)),sh=I(ishelf(780,1310,fs)),pq=I(rpeak(2250,14,1.4,fs)),spkN=ctx.createGain(); // speaker template (A-010) + a 2.25 kHz peak fitted to a real unit's playback
