@@ -137,6 +137,7 @@ fieldset.opt{border:1px solid var(--line);border-radius:12px;padding:8px 10px 10
     <input type="file" id="fileIn" accept="audio/*">
     <button class="btn dng" id="bFormat">Reset and format memory</button>
   </div>
+  <p class="note" id="procNote" hidden></p>
   <p class="note" id="micNote">The REC button uses your phone's microphone. If the mic is blocked where this page is open, record with your phone's voice recorder and feed the file in; it goes through the same DR60 chain.</p>
 
   <h3>Emulator options (not on the real unit)</h3>
@@ -366,13 +367,18 @@ function feedFrames(){
   }
   o.length=0;
 }
+function showProc(stream){try{const t=stream.getAudioTracks()[0],g=t.getSettings?t.getSettings():{},on=[];
+  if(g.noiseSuppression)on.push('noise suppression');if(g.echoCancellation)on.push('echo cancelling');if(g.autoGainControl)on.push('auto gain');if(g.voiceIsolation)on.push('voice isolation');
+  const n=$('procNote');n.hidden=false;n.style.color=on.length?'#ffb3ab':'#9be29b';
+  n.textContent=on.length?'Your phone is still applying: '+on.join(', ')+'. That strips out faint sound the DR60 would keep. If your phone has a Mic Mode setting, set it to Standard, not Voice Isolation.':'Mic check: your phone reports raw audio, with no noise suppression, echo cancelling or auto gain.'+(g.sampleRate?' Mic rate '+g.sampleRate+' Hz.':'')}catch(e){}}
 async function startRec(){
   if(!canRec())return;stopSrc();paused=null;
   ac();if(ctx.state==='suspended')await ctx.resume();
   let stream;
-  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+  const raw={echoCancellation:false,noiseSuppression:false,autoGainControl:false,voiceIsolation:false,channelCount:1,googEchoCancellation:false,googNoiseSuppression:false,googAutoGainControl:false,googHighpassFilter:false};
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:raw})}
   catch(e){flash('NO MIC',2500);$('micNote').style.color='#ffb3ab';$('micNote').scrollIntoView({behavior:'smooth',block:'center'});return}
-  newRec('mic',new Front(ctx.sampleRate,st.cal));rec.stream=stream;
+  showProc(stream);newRec('mic',new Front(ctx.sampleRate,st.cal));rec.stream=stream;
   const srcN=ctx.createMediaStreamSource(stream),sp=ctx.createScriptProcessor(4096,1,1),z=ctx.createGain();z.gain.value=0;
   sp.onaudioprocess=e=>{if(!rec||rec.sp!==sp)return;rec.front.push(e.inputBuffer.getChannelData(0));feedFrames()};
   srcN.connect(sp);sp.connect(z);z.connect(ctx.destination);rec.sp=sp;rec.nodes=[srcN,sp,z];
