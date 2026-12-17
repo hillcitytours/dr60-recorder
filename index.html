@@ -122,7 +122,7 @@ header p{margin:6px 0 0;color:var(--mut);font-size:15px}
 .chain li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
 .chain li::before{counter-increment:c;content:counter(c);width:28px;height:28px;border-radius:50%;background:var(--sil);color:#111;font-weight:800;display:grid;place-items:center;font-size:14px}
 .chain em{font-style:normal;color:#ffb3ab;font-size:13px}
-fieldset.opt{border:1px solid var(--line);border-radius:12px;padding:8px 10px 10px;margin:10px 0 0}fieldset.opt legend{font-size:14px;color:var(--mut);padding:0 4px}#cal{width:100%;height:44px;accent-color:#c4c4c2}
+fieldset.opt{border:1px solid var(--line);border-radius:12px;padding:8px 10px 10px;margin:10px 0 0}fieldset.opt legend{font-size:14px;color:var(--mut);padding:0 4px}#cal,#boost{width:100%;height:44px;accent-color:#c4c4c2}
 #fileIn{position:absolute;width:1px;height:1px;opacity:0}
 </style>
 <section class="back">
@@ -143,6 +143,8 @@ fieldset.opt{border:1px solid var(--line);border-radius:12px;padding:8px 10px 10
   <fieldset class="opt"><legend>VAS</legend><div class="seg" id="swVas"><button data-v="on">On, as on a real DR60</button><button data-v="off">Off</button></div></fieldset>
   <p class="note">A real DR60 has no VAS switch: it always pauses in silence. Off records everything.</p>
   <fieldset class="opt"><legend>Phone mic calibration: <b id="calV">+20 dB</b></legend><input type="range" id="cal" min="-10" max="40" step="1" aria-label="Phone mic calibration in dB"></fieldset>
+  <fieldset class="opt"><legend>Phone playback boost: <b id="boostV">+12 dB</b></legend><input type="range" id="boost" min="0" max="24" step="1" aria-label="Phone playback boost in dB"></fieldset>
+  <p class="note">Extra loudness after the DR60 model, to make up for a phone speaker. A limiter stops it from distorting your phone, so the DR60's own sound is unchanged.</p>
   <p class="note">Phones and the DR60 put full scale at different loudness: about 90 dB SPL on the DR60. +20 dB is my estimate for a typical phone mic. Raise it if speech at arm's length won't trigger VAS at level 3; lower it if normal speech hits the limiter.</p>
 
   <h3>The signal chain being emulated</h3>
@@ -285,7 +287,7 @@ class Front{
 
 const $=i=>document.getElementById(i);
 const MAXS=3600,MAXI=99,SPEEDS=[.6,.8,1,1.2,1.4]; // A-054: 3/5 ... 7/5, pitch moves with speed
-const st=Object.assign({sens:3,speed:3,vol:.3,ear:false,beep:true,h24:false,modeSel:'norm',speedSw:false,hold:false,vasOn:true,cal:20},(()=>{try{return JSON.parse(localStorage.getItem('dr60s')||'{}')}catch(e){return{}}})());
+const st=Object.assign({sens:3,speed:3,vol:.3,ear:false,beep:true,h24:false,modeSel:'norm',speedSw:false,hold:false,vasOn:true,cal:20,boost:12},(()=>{try{return JSON.parse(localStorage.getItem('dr60s')||'{}')}catch(e){return{}}})());
 if(st.modeSel==='vas')st.modeSel='norm';           // the real unit has no VAS position (A-008)
 if(!st.v2){st.v2=1;st.vol=.3;st.vasOn=true}         // one-time move to the circuit's volume law
 const swMap={swHold:'hold',swSpd:'speedSw',swSens:'sens',swMode:'modeSel',swEar:'ear',swVas:'vasOn'};
@@ -322,13 +324,14 @@ function ac(){
   const res=I(rbj('hp',750,fs,1.8)),sh=I(ishelf(780,1310,fs)),pq=I(rpeak(2250,14,1.4,fs)),spkN=ctx.createGain(); // speaker template (A-010) + a 2.25 kHz peak fitted to a real unit's playback
   let pk=0;for(let f=100;f<3000;f+=5){const x=f/750,h=x*x/Math.hypot(1-x*x,x/1.8),s=Math.hypot(1,f/780)/Math.hypot(1,f/1310),A=Math.pow(10,14/40),y=f/2250,q=Math.hypot(1-y*y,y*A/1.4)/Math.hypot(1-y*y,y/(A*1.4));pk=Math.max(pk,h*s*q)}spkN.gain.value=1/pk;
   const earPre=ctx.createGain(),e1=I(ihp1(120,fs)),e2=I(ihp1(280,fs));                    // earphone corners (A-032)
-  const spkSw=ctx.createGain(),earSw=ctx.createGain(),master=ctx.createGain();master.gain.value=.9;
+  const spkSw=ctx.createGain(),earSw=ctx.createGain(),master=ctx.createGain();
+  const lim=ctx.createDynamicsCompressor();lim.threshold.value=-2;lim.knee.value=0;lim.ratio.value=20;lim.attack.value=.002;lim.release.value=.15; // phone-side safety limiter, not part of the DR60
   r2.connect(spkPre);spkPre.connect(h159);h159.connect(ws);ws.connect(res);res.connect(sh);sh.connect(pq);pq.connect(spkN);spkN.connect(spkSw);spkSw.connect(master);
-  r2.connect(earPre);earPre.connect(e1);e1.connect(e2);e2.connect(earSw);earSw.connect(master);master.connect(ctx.destination);
-  out={recon:r1,spkPre,earPre,spkSw,earSw};applyOut(true);return ctx;
+  r2.connect(earPre);earPre.connect(e1);e1.connect(e2);e2.connect(earSw);earSw.connect(master);master.connect(lim);lim.connect(ctx.destination);
+  out={recon:r1,spkPre,earPre,spkSw,earSw,master};applyOut(true);return ctx;
 }
 function applyOut(now){if(!out)return;const t=ctx.currentTime,set=(p,v)=>now?p.setValueAtTime(v,t):p.setTargetAtTime(v,t,.006);
-  set(out.spkSw.gain,st.ear?0:1);set(out.earSw.gain,st.ear?1:0);set(out.spkPre.gain,spkGain(st.vol)/2.3);set(out.earPre.gain,earGain(st.vol))}
+  set(out.spkSw.gain,st.ear?0:1);set(out.earSw.gain,st.ear?1:0);set(out.spkPre.gain,spkGain(st.vol)/2.3);set(out.earPre.gain,earGain(st.vol));set(out.master.gain,.9*Math.pow(10,st.boost/20))}
 function beep(){if(!st.beep)return;try{const c=ac(),o=c.createOscillator(),g=c.createGain();o.type='square';o.frequency.value=2700;g.gain.value=.05;o.connect(g);g.connect(out.recon);o.start();o.stop(c.currentTime+.05)}catch(e){}}
 function pcmOf(it){if(!cache.has(it.id))cache.set(it.id,decodeAll(it.data,it.n,cfgOf(it)));return cache.get(it.id)}
 function bufOf(it){const pcm=pcmOf(it),fs=ctx.sampleRate,n=Math.floor(pcm.length*fs/SR),b=ctx.createBuffer(1,Math.max(1,n),fs),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=pcm[Math.floor(i*SR/fs)];return b}
@@ -542,6 +545,7 @@ $('fileIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f){if(st
   arm=0;b.textContent='Reset and format memory';stopRec();stopSrc();items.forEach(i=>dbDel(i.id));items=[];cache.clear();sel=0;paused=null;
   Object.assign(st,{sens:3,speed:3,h24:false});saveSt();flash('SORRY',1500);renderList();render()}}
 
+{const b=$('boost'),lbl=()=>$('boostV').textContent='+'+st.boost+' dB';b.value=st.boost;lbl();b.oninput=()=>{st.boost=+b.value;lbl();applyOut();saveSt()}}
 {const c=$('cal');c.value=st.cal;$('calV').textContent=(st.cal>0?'+':'')+st.cal+' dB';c.oninput=()=>{st.cal=+c.value;$('calV').textContent=(st.cal>0?'+':'')+st.cal+' dB';if(rec&&rec.src==='mic')rec.front.cal=Math.pow(10,st.cal/20);saveSt()}}
 setInterval(()=>{if(rec||P||msg||info||erase||lockArm||setStep)render()},120);
 render();renderList();
