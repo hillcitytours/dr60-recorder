@@ -370,7 +370,7 @@ function feedFrames(){
 function showProc(stream){try{const t=stream.getAudioTracks()[0],g=t.getSettings?t.getSettings():{},on=[];
   if(g.noiseSuppression)on.push('noise suppression');if(g.echoCancellation)on.push('echo cancelling');if(g.autoGainControl)on.push('auto gain');if(g.voiceIsolation)on.push('voice isolation');
   const n=$('procNote');n.hidden=false;n.style.color=on.length?'#ffb3ab':'#9be29b';
-  n.textContent=on.length?'Your phone is still applying: '+on.join(', ')+'. That strips out faint sound the DR60 would keep. If your phone has a Mic Mode setting, set it to Standard, not Voice Isolation.':'Mic check: your phone reports raw audio, with no noise suppression, echo cancelling or auto gain.'+(g.sampleRate?' Mic rate '+g.sampleRate+' Hz.':'')}catch(e){}}
+  n.textContent=on.length?'Your phone is still applying: '+on.join(', ')+'. That strips out faint sound the DR60 would keep. On iPhone, open Control Center while recording, tap Mic Mode and choose Wide Spectrum.':'Mic check: your phone reports raw audio, with no noise suppression, echo cancelling or auto gain.'+(g.sampleRate?' Mic rate '+g.sampleRate+' Hz.':'')}catch(e){}}
 async function startRec(){
   if(!canRec())return;stopSrc();paused=null;
   ac();if(ctx.state==='suspended')await ctx.resume();
