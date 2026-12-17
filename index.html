@@ -141,12 +141,12 @@ header p{margin:6px 0 0;color:var(--mut);font-size:15px}
   <h3>The signal chain being emulated</h3>
   <ol class="chain">
     <li><div><b>Electret mic and preamp.</b> 100 Hz low cut, preamp hiss, 5 sensitivity steps of 5 dB (factory 3). At level 5 the preamp hiss sits near the VAS threshold, so in a quiet room it may keep recording, as DR60 owners describe. <em>Step size is an estimate.</em></div></li>
-    <li><div><b>Level limiter and ADC.</b> Fast limiter, hard clipping, 12-bit quantising. <em>Bit depth is an estimate; clipping is documented in tests.</em></div></li>
+    <li><div><b>Level limiter and ADC.</b> Fast limiter, hard clipping, then 8-bit µ-law conversion, as on the unit's OKI MSM7702 codec chip (per the service manual).</div></li>
     <li><div><b>Weak anti-alias filter, then 6 kHz sampling.</b> A gentle 2.8 kHz filter lets some high frequencies fold down as aliasing, as listeners found on real units.</div></li>
     <li><div><b>VAS gate.</b> Once sound is detected, recording carries on for about 2 seconds after it stops, then pauses; the REC lamp flashes during pauses and word onsets get clipped. <em>The DR60 manual gives no figure; 2 s follows DR60 owner reports. Panasonic's later recorders use about 3 s.</em></div></li>
     <li><div><b>CELP voice codec.</b> Every 160 samples become 14 bytes, about 525 bytes per second. <em>Panasonic never published the codec, so its internals here are a reconstruction: 10th-order LPC, pitch predictor, 2-pulse codebook, 112 bits per frame.</em></div></li>
     <li><div><b>Flash memory.</b> 2 MiB stored in 1-second chunks: 60 minutes or 99 items, then FULL.</div></li>
-    <li><div><b>Decoder and DAC.</b> 12-bit output, zero-order hold, 3 kHz reconstruction filter.</div></li>
+    <li><div><b>Decoder and DAC.</b> The DSP's output goes back through the 8-bit µ-law codec, then a zero-order hold and 3 kHz reconstruction filter into the NJM2113 speaker amp.</div></li>
     <li><div><b>Speed control.</b> 5 steps, changed by turning the dial while playing. <em>Exact ratios are estimated at 0.75 to 1.5×, clock-style so pitch moves too.</em></div></li>
     <li><div><b>Output.</b> 2.8 cm 8 Ω speaker, 80 mW, modelled with a 550 Hz low cut, a presence bump and soft clipping. Plugging the earphone in bypasses it.</div></li>
   </ol>
@@ -219,18 +219,21 @@ class Dec extends Core{
       const ga=GA[br.r(3)],fi=br.r(8),gc=GC[br.r(3)];
       this.adapt(L,v);this.fixed(fi,c);for(let n=0;n<SB;n++)u[n]=ga*v[n]+gc*c[n];
       this.synth(a,u,y,this.mem);this.push(u);
-      for(let n=0;n<SB;n++){const s=Math.max(-1,Math.min(1,y[n]));out[o+sf*SB+n]=Math.round(s*2047)/2048}
+      for(let n=0;n<SB;n++){const s=Math.max(-1,Math.min(1,y[n]));out[o+sf*SB+n]=mu8(s)}
     }
   }
 }
 function decodeAll(data,n){const d=new Dec(),out=new Float32Array(n*FR);for(let f=0;f<n;f++)d.frame(data.subarray(f*FB,f*FB+FB),out,f*FR);return out}
 function bq(type,f,fs,Q){const w=2*Math.PI*f/fs,cs=Math.cos(w),al=Math.sin(w)/(2*Q),a0=1+al;let b0,b1;if(type=='lp'){b0=(1-cs)/2;b1=1-cs}else{b0=(1+cs)/2;b1=-(1+cs)}
   const B0=b0/a0,B1=b1/a0,B2=b0/a0,A1=-2*cs/a0,A2=(1-al)/a0;let x1=0,x2=0,y1=0,y2=0;return x=>{const y=B0*x+B1*x1+B2*x2-A1*y1-A2*y2;x2=x1;x1=x;y2=y1;y1=y;return y}}
+const MUL=Math.log(256);
+// 8-bit mu-law (OKI MSM7702 PCM codec): sign + 7-bit companded magnitude, hard clip at full scale
+function mu8(x){x=Math.max(-1,Math.min(1,x));const m=Math.round(Math.log1p(255*Math.abs(x))/MUL*127)/127;return Math.sign(x)*(Math.pow(256,m)-1)/255}
 const SENS_DB=[0,5,10,15,20];
 class Front{
   constructor(fs,sens){this.hp=bq('hp',100,fs,.707);this.lp=bq('lp',Math.min(2800,fs*.45),fs,.707);this.step=fs/SR;this.n=0;this.next=0;this.prev=0;this.g=Math.pow(10,SENS_DB[sens-1]/20)*1.6;this.env=0;this.rel=Math.exp(-1/(fs*.25));this.out=[]}
   push(buf){for(let i=0;i<buf.length;i++){let y=(this.hp(buf[i])+(Math.random()-.5)*7e-4)*this.g;const e=Math.abs(y);this.env=e>this.env?e:this.env*this.rel;if(this.env>.5)y*=.5/this.env;y=this.lp(y);
-    while(this.next<=this.n){const f=this.next-(this.n-1);const s=this.prev+(y-this.prev)*f;this.out.push(Math.max(-1,Math.min(2047/2048,Math.round(s*2048)/2048)));this.next+=this.step}
+    while(this.next<=this.n){const f=this.next-(this.n-1);const s=this.prev+(y-this.prev)*f;this.out.push(mu8(s));this.next+=this.step}
     this.prev=y;this.n++}}
 }
 /*END*/
