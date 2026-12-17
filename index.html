@@ -68,7 +68,7 @@ header p{margin:6px 0 0;color:var(--mut);font-size:15px}
     <div class="top"><div class="mic" aria-hidden="true"></div><span class="brand">Panasonic</span><div class="lamp" id="lamp" title="Recording lamp"></div></div>
     <div class="lcd" role="status" aria-live="polite">
       <div class="ind" id="ind">
-        <span data-k="rec">REC</span><span data-k="vas">VAS</span><span data-k="lock">LOCK</span><span data-k="hold">HOLD</span><span data-k="erase">ERASE</span><span data-k="pm">PM</span>
+        <span data-k="rec">REC</span><span data-k="lock">LOCK</span><span data-k="hold">HOLD</span><span data-k="erase">ERASE</span><span data-k="pm">PM</span>
         <span class="bat" aria-label="battery"><i></i><i></i><i></i></span>
       </div>
       <div class="row"><span class="num" id="num">00</span><span class="tot" id="tot"></span><span class="main" id="main">--:--</span></div>
@@ -98,8 +98,8 @@ header p{margin:6px 0 0;color:var(--mut);font-size:15px}
 <section class="sw" aria-label="Slide switches and jack">
   <fieldset><legend>HOLD</legend><div class="seg" id="swHold"><button data-v="off">Off</button><button data-v="on">Hold</button></div></fieldset>
   <fieldset><legend>SPEED CONTROL</legend><div class="seg" id="swSpd"><button data-v="off">Off</button><button data-v="on">On</button></div></fieldset>
-  <fieldset style="grid-column:1/-1"><legend>MIC SENSITIVITY (1 = loud sounds only · 3 = normal · 5 = picks up quiet sounds)</legend><div class="seg" id="swSens"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></fieldset>
-  <fieldset style="grid-column:1/-1"><legend>MODE SELECT</legend><div class="seg" id="swMode"><button data-v="norm">Normal</button><button data-v="vas">VAS</button><button data-v="flock">F.LOCK</button><button data-v="clock">Clock / mic set</button></div></fieldset>
+  <fieldset style="grid-column:1/-1"><legend>MIC SENSITIVITY: sets the VAS trigger level (1 = loud sounds only, −34 dBFS · 3 = normal, −40 · 5 = quiet sounds, −46)</legend><div class="seg" id="swSens"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></fieldset>
+  <fieldset style="grid-column:1/-1"><legend>MODE SELECT</legend><div class="seg" id="swMode"><button data-v="norm">Normal</button><button data-v="flock">F.LOCK</button><button data-v="clock">Clock / mic set</button></div></fieldset>
   <fieldset style="grid-column:1/-1"><legend>Earphone jack (2.5 mm, 16 Ω)</legend><div class="seg" id="swEar"><button data-v="off">Speaker</button><button data-v="on">Earphone in</button></div></fieldset>
 </section>
 
@@ -122,6 +122,7 @@ header p{margin:6px 0 0;color:var(--mut);font-size:15px}
 .chain li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
 .chain li::before{counter-increment:c;content:counter(c);width:28px;height:28px;border-radius:50%;background:var(--sil);color:#111;font-weight:800;display:grid;place-items:center;font-size:14px}
 .chain em{font-style:normal;color:#ffb3ab;font-size:13px}
+fieldset.opt{border:1px solid var(--line);border-radius:12px;padding:8px 10px 10px;margin:10px 0 0}fieldset.opt legend{font-size:14px;color:var(--mut);padding:0 4px}#cal{width:100%;height:44px;accent-color:#c4c4c2}
 #fileIn{position:absolute;width:1px;height:1px;opacity:0}
 </style>
 <section class="back">
@@ -138,112 +139,158 @@ header p{margin:6px 0 0;color:var(--mut);font-size:15px}
   </div>
   <p class="note" id="micNote">The REC button uses your phone's microphone. If the mic is blocked where this page is open, record with your phone's voice recorder and feed the file in; it goes through the same DR60 chain.</p>
 
+  <h3>Emulator options (not on the real unit)</h3>
+  <fieldset class="opt"><legend>VAS</legend><div class="seg" id="swVas"><button data-v="on">On, as on a real DR60</button><button data-v="off">Off</button></div></fieldset>
+  <p class="note">A real DR60 has no VAS switch: it always pauses in silence. Off records everything.</p>
+  <fieldset class="opt"><legend>Phone mic calibration: <b id="calV">+20 dB</b></legend><input type="range" id="cal" min="-10" max="40" step="1" aria-label="Phone mic calibration in dB"></fieldset>
+  <p class="note">Phones and the DR60 put full scale at different loudness: about 90 dB SPL on the DR60. +20 dB is my estimate for a typical phone mic. Raise it if speech at arm's length won't trigger VAS at level 3; lower it if normal speech hits the limiter.</p>
+
   <h3>The signal chain being emulated</h3>
+  <p class="note">Figures follow the <a href="https://github.com/chancehouston/rr-dr60-emu">rr-dr60-emu</a> project's reading of the DR60 service manual, schematics and chip datasheets. Its assumption IDs are given, so each value can be traced. None of it has been measured against a real unit.</p>
   <ol class="chain">
-    <li><div><b>Electret mic and preamp.</b> 100 Hz low cut, preamp hiss, 5 sensitivity steps of 5 dB (factory 3). At level 5 the preamp hiss sits near the VAS threshold, so in a quiet room it may keep recording, as DR60 owners describe. <em>Step size is an estimate.</em></div></li>
-    <li><div><b>Level limiter and ADC.</b> Fast limiter, hard clipping, then 8-bit µ-law conversion, as on the unit's OKI MSM7702 codec chip (per the service manual).</div></li>
-    <li><div><b>Weak anti-alias filter, then 6 kHz sampling.</b> A gentle 2.8 kHz filter lets some high frequencies fold down as aliasing, as listeners found on real units.</div></li>
-    <li><div><b>VAS gate.</b> Once sound is detected, recording carries on for about 2 seconds after it stops, then pauses; the REC lamp flashes during pauses and word onsets get clipped. <em>The DR60 manual gives no figure; 2 s follows DR60 owner reports. Panasonic's later recorders use about 3 s.</em></div></li>
-    <li><div><b>CELP voice codec.</b> Every 160 samples become 14 bytes, about 525 bytes per second. <em>Panasonic never published the codec, so its internals here are a reconstruction: 10th-order LPC, pitch predictor, 2-pulse codebook, 112 bits per frame.</em></div></li>
-    <li><div><b>Flash memory.</b> 2 MiB stored in 1-second chunks: 60 minutes or 99 items, then FULL.</div></li>
-    <li><div><b>Decoder and DAC.</b> The DSP's output goes back through the 8-bit µ-law codec, then a zero-order hold and 3 kHz reconstruction filter into the NJM2113 speaker amp.</div></li>
-    <li><div><b>Speed control.</b> 5 steps, changed by turning the dial while playing. <em>Exact ratios are estimated at 0.75 to 1.5×, clock-style so pitch moves too.</em></div></li>
-    <li><div><b>Output.</b> 2.8 cm 8 Ω speaker, 80 mW, modelled with a 550 Hz low cut, a presence bump and soft clipping. Plugging the earphone in bypasses it.</div></li>
+    <li><div><b>Electret capsule (RJM0016).</b> Hiss at about −62 dBFS in the voice band (A-048), flat response.</div></li>
+    <li><div><b>Two-stage transistor mic amp.</b> A first-order low cut at about 818 Hz that thins the low end (A-046), a 77 Hz coupling corner, and asymmetric soft clipping, negative peaks first near +9 dBFS (A-051).</div></li>
+    <li><div><b>AGC limiter.</b> Unity below a hard knee at −1 dBFS, a few ms of clipped onset on sudden loud sounds, release about 1.4 s (A-028).</div></li>
+    <li><div><b>OKI MSM7702 codec.</b> Band-pass about 225 to 2550 Hz, 6 kHz sampling, 8-bit µ-law, full-scale clamp (S-002, A-026, A-027). Some 3 to 3.5 kHz content still folds down as aliasing.</div></li>
+    <li><div><b>VAS in the DSP.</b> Always on, no switch. Peak threshold −40 dBFS at sensitivity 3, 3 dB per step (A-022). Pauses after 1.0 s below it (A-023). The first 20 ms of a sound after a pause is lost, with abrupt splices (A-024). <em>The threshold, hang and onset values are assumptions.</em></div></li>
+    <li><div><b>CELP coder on the MN1931712BB DSP.</b> 4 kbit/s, documented in the service manual (S-002). <em>The coder itself is unknown. This one is a class match: 20 ms frames of 80 bits (A-040), 8th-order LPC, a pitch predictor, a 2-pulse codebook and a postfilter.</em></div></li>
+    <li><div><b>16 Mbit flash.</b> 60 minutes or 99 items, counted in stored time, so VAS pauses cost nothing (A-038).</div></li>
+    <li><div><b>Codec output.</b> 8-bit µ-law, then the receive low-pass, which passes the low end (A-027).</div></li>
+    <li><div><b>Speed control.</b> 0.6, 0.8, 1, 1.2 and 1.4× (the ±40 % spec read as speed), with the pitch moving with the speed (A-054). <em>The mechanism is unconfirmed.</em></div></li>
+    <li><div><b>Volume and NJM2113 amp.</b> A 50 kΩ linear control, 22.7 dB at the top, a 159 Hz corner, clipping near a 1.15 V ceiling (A-031, A-044). Turning it up distorts like the real one.</div></li>
+    <li><div><b>Speaker or earphone.</b> A 2.8 cm 8 Ω speaker modelled as a 750 Hz resonance with a rising shelf (A-010, low confidence). The earphone jack bypasses the amp, with 120 and 280 Hz corners (A-032).</div></li>
   </ol>
 </section>
 
 <script>
 {
 /*CODEC*/
-const SR=6000,FR=160,SB=40,ORD=10,FB=14,LMIN=20,LMAX=147;
-const KB=[5,5,4,4,4,3,3,2,2,2],KR=[1.45,1.3,1.2,1.1,1,.9,.85,.8,.75,.7];
-const GA=[0,.15,.3,.45,.6,.75,.9,1.05];
-const GC=Array.from({length:8},(_,i)=>.004*Math.pow(150,i/7));
+// Codec and record front end, aligned with the rr-dr60-emu project's reading of the
+// RR-DR60 service manual (github.com/chancehouston/rr-dr60-emu, MIT). IDs: S-### sources, A-### assumptions there.
+const SR=6000,SB=40,LMIN=20,LMAX=147;
+const mkGC=n=>Array.from({length:n},(_,i)=>.004*Math.pow(150,i/(n-1)));
+// v1: this app's first format (160-sample frames, 14 bytes), kept so older recordings still play.
+const CFG1={v:1,FR:160,NS:4,ORD:10,FB:14,KB:[5,5,4,4,4,3,3,2,2,2],KR:[1.45,1.3,1.2,1.1,1,.9,.85,.8,.75,.7],LAGB:[7,4,7,4],GA:[0,.15,.3,.45,.6,.75,.9,1.05],GC:mkGC(8),PF:false};
+// v2: 4 kbit/s CELP (S-002) in 20 ms frames of 120 samples, 80 bits (A-040), 8th-order LPC and a short-term postfilter (A-041 class).
+const CFG2={v:2,FR:120,NS:3,ORD:8,FB:10,KB:[5,5,4,3,3,2,2,2],KR:[1.45,1.3,1.15,1,.9,.8,.7,.6],LAGB:[7,4,4],GA:[0,.4,.75,1],GC:mkGC(8),PF:true};
+const cfgOf=it=>it.fmt===2?CFG2:CFG1;
 const WIN=new Float64Array(240).map((_,i)=>.54-.46*Math.cos(2*Math.PI*i/239));
-const LAGW=new Float64Array(ORD+1).map((_,i)=>Math.exp(-.5*(2*Math.PI*60*i/SR)**2));
-const qk=(k,i)=>{const n=(1<<KB[i])-1,R=KR[i],a=Math.asin(Math.max(-.9999,Math.min(.9999,k)));return Math.max(0,Math.min(n,Math.round((a+R)/(2*R)*n)))};
-const dk=(x,i)=>{const n=(1<<KB[i])-1,R=KR[i];return Math.sin(-R+x*2*R/n)};
-function k2a(k){const a=new Float64Array(ORD+1);a[0]=1;for(let i=1;i<=ORD;i++){const t=a.slice();for(let j=1;j<i;j++)a[j]=t[j]+k[i-1]*t[i-j];a[i]=k[i-1]}return a}
-function lev(r){const a=new Float64Array(ORD+1),k=new Float64Array(ORD);a[0]=1;let e=r[0];for(let i=1;i<=ORD;i++){let s=r[i];for(let j=1;j<i;j++)s+=a[j]*r[i-j];const ki=e>0?-s/e:0;k[i-1]=ki;const t=a.slice();for(let j=1;j<i;j++)a[j]=t[j]+ki*t[i-j];a[i]=ki;e*=1-ki*ki;if(e<=1e-12)break}return k}
-class BW{constructor(){this.b=new Uint8Array(FB);this.p=0}w(v,n){for(let i=n-1;i>=0;i--){if((v>>i)&1)this.b[this.p>>3]|=128>>(this.p&7);this.p++}}}
+const MUL=Math.log(256);
+// 8-bit mu-law (OKI MSM7702, S-002/S-003) with the full-scale clamp (A-030)
+function mu8(x){x=Math.max(-1,Math.min(1,x));const m=Math.round(Math.log1p(255*Math.abs(x))/MUL*127)/127;return Math.sign(x)*(Math.pow(256,m)-1)/255}
+const qk=(c,k,i)=>{const n=(1<<c.KB[i])-1,R=c.KR[i],a=Math.asin(Math.max(-.9999,Math.min(.9999,k)));return Math.max(0,Math.min(n,Math.round((a+R)/(2*R)*n)))};
+const dk=(c,x,i)=>{const n=(1<<c.KB[i])-1,R=c.KR[i];return Math.sin(-R+x*2*R/n)};
+function k2a(k,O){const a=new Float64Array(O+1);a[0]=1;for(let i=1;i<=O;i++){const t=a.slice();for(let j=1;j<i;j++)a[j]=t[j]+k[i-1]*t[i-j];a[i]=k[i-1]}return a}
+function lev(r,O){const a=new Float64Array(O+1),k=new Float64Array(O);a[0]=1;let e=r[0];for(let i=1;i<=O;i++){let s=r[i];for(let j=1;j<i;j++)s+=a[j]*r[i-j];const ki=e>0?-s/e:0;k[i-1]=ki;const t=a.slice();for(let j=1;j<i;j++)a[j]=t[j]+ki*t[i-j];a[i]=ki;e*=1-ki*ki;if(e<=1e-12)break}return k}
+class BW{constructor(n){this.b=new Uint8Array(n);this.p=0}w(v,n){for(let i=n-1;i>=0;i--){if((v>>i)&1)this.b[this.p>>3]|=128>>(this.p&7);this.p++}}}
 class BR{constructor(b){this.b=b;this.p=0}r(n){let v=0;for(let i=0;i<n;i++){v=v<<1|((this.b[this.p>>3]>>(7-(this.p&7)))&1);this.p++}return v}}
-const lagLo=(sf,prev)=>sf%2==0?LMIN:Math.max(LMIN,Math.min(LMAX-15,prev-8));
+const lagLo=(bits,prev)=>bits===7?LMIN:Math.max(LMIN,Math.min(LMAX-15,prev-8));
 class Core{
-  constructor(){this.exc=new Float64Array(LMAX+SB);this.mem=new Float64Array(ORD);this.prevLag=60}
-  synth(a,u,out,m){for(let n=0;n<SB;n++){let y=u[n];for(let i=1;i<=ORD;i++)y-=a[i]*m[i-1];for(let i=ORD-1;i>0;i--)m[i]=m[i-1];m[0]=y;out[n]=y}}
+  constructor(c){this.c=c;this.exc=new Float64Array(LMAX+SB);this.mem=new Float64Array(c.ORD);this.prevLag=60;this.gaB=Math.log2(c.GA.length)}
+  synth(a,u,out,m){const O=this.c.ORD;for(let n=0;n<SB;n++){let y=u[n];for(let i=1;i<=O;i++)y-=a[i]*m[i-1];for(let i=O-1;i>0;i--)m[i]=m[i-1];m[0]=y;out[n]=y}}
   adapt(L,v){const h=this.exc,N=h.length;for(let n=0;n<SB;n++)v[n]=n<L?h[N-L+n]:v[n-L]}
   push(u){this.exc.copyWithin(0,SB);this.exc.set(u,this.exc.length-SB)}
   fixed(i,c){c.fill(0);c[((i>>5)&7)*5]+=(i>>4)&1?-1:1;c[((i>>1)&7)*5+2]+=i&1?-1:1}
 }
 class Enc extends Core{
-  constructor(){super();this.hist=new Float64Array(240)}
+  constructor(c){super(c);this.hist=new Float64Array(240);this.lagw=new Float64Array(c.ORD+1).map((_,i)=>Math.exp(-.5*(2*Math.PI*60*i/SR)**2))}
+  skip(s){this.hist.copyWithin(0,this.c.FR);this.hist.set(s,240-this.c.FR)}
   frame(s){
-    this.hist.copyWithin(0,FR);this.hist.set(s,80);
+    const C=this.c,O=C.ORD;this.skip(s);
     const w=new Float64Array(240);for(let i=0;i<240;i++)w[i]=this.hist[i]*WIN[i];
-    const r=new Float64Array(ORD+1);for(let i=0;i<=ORD;i++){let t=0;for(let n=i;n<240;n++)t+=w[n]*w[n-i];r[i]=t*LAGW[i]}
+    const r=new Float64Array(O+1);for(let i=0;i<=O;i++){let t=0;for(let n=i;n<240;n++)t+=w[n]*w[n-i];r[i]=t*this.lagw[i]}
     r[0]=r[0]*1.0001+1e-10;
-    const k=lev(r),bw=new BW(),kq=new Float64Array(ORD);
-    for(let i=0;i<ORD;i++){const x=qk(k[i],i);bw.w(x,KB[i]);kq[i]=dk(x,i)}
-    const a=k2a(kq),h=new Float64Array(SB);
-    {const u=new Float64Array(SB);u[0]=1;this.synth(a,u,h,new Float64Array(ORD))}
+    const k=lev(r,O),bw=new BW(C.FB),kq=new Float64Array(O);
+    for(let i=0;i<O;i++){const x=qk(C,k[i],i);bw.w(x,C.KB[i]);kq[i]=dk(C,x,i)}
+    const a=k2a(kq,O),h=new Float64Array(SB);
+    {const u=new Float64Array(SB);u[0]=1;this.synth(a,u,h,new Float64Array(O))}
     const P=Array.from({length:SB},()=>new Float64Array(SB));
     for(let i=0;i<SB;i++)for(let j=i;j<SB;j++){let t=0;for(let m=j;m<SB;m++)t+=h[m-i]*h[m-j];P[i][j]=P[j][i]=t}
     const z=new Float64Array(SB),x=new Float64Array(SB),v=new Float64Array(SB),y=new Float64Array(SB),by=new Float64Array(SB),bv=new Float64Array(SB),c=new Float64Array(SB),u=new Float64Array(SB),d=new Float64Array(SB),zero=new Float64Array(SB),t2=new Float64Array(SB);
-    for(let sf=0;sf<4;sf++){
+    for(let sf=0;sf<C.NS;sf++){
       this.synth(a,zero,z,this.mem.slice());
       for(let n=0;n<SB;n++)x[n]=s[sf*SB+n]-z[n];
-      const lo=lagLo(sf,this.prevLag),hi=sf%2==0?LMAX:lo+15;
+      const lb=C.LAGB[sf],lo=lagLo(lb,this.prevLag),hi=lb===7?LMAX:lo+15;
       let best=-1,bL=lo,bxy=0,byy=1;
       for(let L=lo;L<=hi;L++){this.adapt(L,v);let xy=0,yy=0;for(let n=0;n<SB;n++){let t=0;for(let j=0;j<=n;j++)t+=v[j]*h[n-j];y[n]=t;xy+=x[n]*t;yy+=t*t}
         const sc=yy>1e-12&&xy>0?xy*xy/yy:0;if(sc>best){best=sc;bL=L;bxy=xy;byy=yy;by.set(y);bv.set(v)}}
-      bw.w(bL-lo,sf%2==0?7:4);this.prevLag=bL;
-      const g=byy>1e-12?bxy/byy:0;let gi=0;for(let i=1;i<8;i++)if(Math.abs(GA[i]-g)<Math.abs(GA[gi]-g))gi=i;bw.w(gi,3);
-      const ga=GA[gi];for(let n=0;n<SB;n++)t2[n]=x[n]-ga*by[n];
+      bw.w(bL-lo,lb);this.prevLag=bL;
+      const g=byy>1e-12?bxy/byy:0;let gi=0;for(let i=1;i<C.GA.length;i++)if(Math.abs(C.GA[i]-g)<Math.abs(C.GA[gi]-g))gi=i;bw.w(gi,this.gaB);
+      const ga=C.GA[gi];for(let n=0;n<SB;n++)t2[n]=x[n]-ga*by[n];
       for(let n=0;n<SB;n++){let t=0;for(let m=n;m<SB;m++)t+=t2[m]*h[m-n];d[n]=t}
       let bs=-1,bi=0,bc=0,be=1;
       for(let p0=0;p0<8;p0++)for(let p1=0;p1<8;p1++){const i0=p0*5,i1=p1*5+2,s0=d[i0]<0?-1:1,s1=d[i1]<0?-1:1,cr=Math.abs(d[i0])+Math.abs(d[i1]),en=P[i0][i0]+P[i1][i1]+2*s0*s1*P[i0][i1];if(en<=1e-12)continue;const sc=cr*cr/en;if(sc>bs){bs=sc;bi=p0<<5|(s0<0?16:0)|p1<<1|(s1<0?1:0);bc=cr;be=en}}
       bw.w(bi,8);
-      const lg=Math.log(Math.max(bc/be,1e-6));let ci=0;for(let i=1;i<8;i++)if(Math.abs(Math.log(GC[i])-lg)<Math.abs(Math.log(GC[ci])-lg))ci=i;bw.w(ci,3);
-      this.fixed(bi,c);for(let n=0;n<SB;n++)u[n]=ga*bv[n]+GC[ci]*c[n];
+      const lg=Math.log(Math.max(bc/be,1e-6));let ci=0;for(let i=1;i<8;i++)if(Math.abs(Math.log(C.GC[i])-lg)<Math.abs(Math.log(C.GC[ci])-lg))ci=i;bw.w(ci,3);
+      this.fixed(bi,c);for(let n=0;n<SB;n++)u[n]=ga*bv[n]+C.GC[ci]*c[n];
       this.synth(a,u,y,this.mem);this.push(u);
     }
     return bw.b;
   }
 }
 class Dec extends Core{
+  constructor(c){super(c);this.px=new Float64Array(c.ORD);this.py=new Float64Array(c.ORD);this.pt=0;this.g=1}
+  post(a,mu,y){ // short-term postfilter A(z/.55)/A(z/.7), tilt compensation, gain scaling
+    const O=this.c.ORD,t=new Float64Array(SB);let e0=0,e1=0;
+    for(let k=0;k<SB;k++){let acc=y[k];for(let i=1;i<=O;i++){const p=Math.pow(.55,i),q=Math.pow(.7,i);acc+=a[i]*(p*this.px[i-1]-q*this.py[i-1])}
+      for(let i=O-1;i>0;i--){this.px[i]=this.px[i-1];this.py[i]=this.py[i-1]}this.px[0]=y[k];this.py[0]=acc;
+      t[k]=acc-mu*this.pt;this.pt=acc;e0+=y[k]*y[k];e1+=t[k]*t[k]}
+    const g=e1>1e-12?Math.sqrt(e0/e1):1;for(let k=0;k<SB;k++){this.g=.9*this.g+.1*g;t[k]*=this.g}
+    return t;
+  }
   frame(b,out,o){
-    const br=new BR(b),kq=new Float64Array(ORD);for(let i=0;i<ORD;i++)kq[i]=dk(br.r(KB[i]),i);
-    const a=k2a(kq),v=new Float64Array(SB),c=new Float64Array(SB),u=new Float64Array(SB),y=new Float64Array(SB);
-    for(let sf=0;sf<4;sf++){
-      const L=lagLo(sf,this.prevLag)+br.r(sf%2==0?7:4);this.prevLag=L;
-      const ga=GA[br.r(3)],fi=br.r(8),gc=GC[br.r(3)];
+    const C=this.c,br=new BR(b),kq=new Float64Array(C.ORD);for(let i=0;i<C.ORD;i++)kq[i]=dk(C,br.r(C.KB[i]),i);
+    const a=k2a(kq,C.ORD),v=new Float64Array(SB),c=new Float64Array(SB),u=new Float64Array(SB),y=new Float64Array(SB),mu=.25*Math.max(0,-kq[0]);
+    for(let sf=0;sf<C.NS;sf++){
+      const lb=C.LAGB[sf],L=lagLo(lb,this.prevLag)+br.r(lb);this.prevLag=L;
+      const ga=C.GA[br.r(this.gaB)],fi=br.r(8),gc=C.GC[br.r(3)];
       this.adapt(L,v);this.fixed(fi,c);for(let n=0;n<SB;n++)u[n]=ga*v[n]+gc*c[n];
       this.synth(a,u,y,this.mem);this.push(u);
-      for(let n=0;n<SB;n++){const s=Math.max(-1,Math.min(1,y[n]));out[o+sf*SB+n]=mu8(s)}
+      const z=C.PF?this.post(a,mu,y):y;
+      for(let n=0;n<SB;n++)out[o+sf*SB+n]=mu8(z[n]);
     }
   }
 }
-function decodeAll(data,n){const d=new Dec(),out=new Float32Array(n*FR);for(let f=0;f<n;f++)d.frame(data.subarray(f*FB,f*FB+FB),out,f*FR);return out}
+function decodeAll(data,n,c){const d=new Dec(c),out=new Float32Array(n*c.FR);for(let f=0;f<n;f++)d.frame(data.subarray(f*c.FB,f*c.FB+c.FB),out,f*c.FR);return out}
+// filters at the host rate
 function bq(type,f,fs,Q){const w=2*Math.PI*f/fs,cs=Math.cos(w),al=Math.sin(w)/(2*Q),a0=1+al;let b0,b1;if(type=='lp'){b0=(1-cs)/2;b1=1-cs}else{b0=(1+cs)/2;b1=-(1+cs)}
   const B0=b0/a0,B1=b1/a0,B2=b0/a0,A1=-2*cs/a0,A2=(1-al)/a0;let x1=0,x2=0,y1=0,y2=0;return x=>{const y=B0*x+B1*x1+B2*x2-A1*y1-A2*y2;x2=x1;x1=x;y2=y1;y1=y;return y}}
-const MUL=Math.log(256);
-// 8-bit mu-law (OKI MSM7702 PCM codec): sign + 7-bit companded magnitude, hard clip at full scale
-function mu8(x){x=Math.max(-1,Math.min(1,x));const m=Math.round(Math.log1p(255*Math.abs(x))/MUL*127)/127;return Math.sign(x)*(Math.pow(256,m)-1)/255}
-const SENS_DB=[0,5,10,15,20];
+const hp1=(fc,fs)=>{const k=Math.tan(Math.PI*fc/fs),b0=1/(1+k),a1=(k-1)/(k+1);let x1=0,y1=0;return x=>{const y=b0*(x-x1)-a1*y1;x1=x;y1=y;return y}};
+const lp1=(fc,fs)=>{const k=Math.tan(Math.PI*fc/fs),b0=k/(1+k),a1=(k-1)/(k+1);let x1=0,y1=0;return x=>{const y=b0*(x+x1)-a1*y1;x1=x;y1=y;return y}};
+// parabolic knee (spec 009 / A-051 form): linear to k*L, reaches the limit L smoothly
+const knee=(v,L,k)=>{const s=k*L;if(v<=s)return v;const w=2*(1-k)*L;if(v>=s+w)return L;const d=v-s;return v-d*d/(2*w)};
 class Front{
-  constructor(fs,sens){this.hp=bq('hp',100,fs,.707);this.lp=bq('lp',Math.min(2800,fs*.45),fs,.707);this.step=fs/SR;this.n=0;this.next=0;this.prev=0;this.g=Math.pow(10,SENS_DB[sens-1]/20)*1.6;this.env=0;this.rel=Math.exp(-1/(fs*.25));this.out=[]}
-  push(buf){for(let i=0;i<buf.length;i++){let y=(this.hp(buf[i])+(Math.random()-.5)*7e-4)*this.g;const e=Math.abs(y);this.env=e>this.env?e:this.env*this.rel;if(this.env>.5)y*=.5/this.env;y=this.lp(y);
-    while(this.next<=this.n){const f=this.next-(this.n-1);const s=this.prev+(y-this.prev)*f;this.out.push(mu8(s));this.next+=this.step}
-    this.prev=y;this.n++}}
+  // stages 1-4: capsule hiss, mic amp, limiter, codec band-pass + 6 kHz ADC + mu-law
+  constructor(fs,calDb){
+    this.cal=Math.pow(10,calDb/20);const top=Math.min(12900,fs*.45);
+    this.h1=hp1(818,fs);this.h2=hp1(77,fs);this.l1=lp1(top,fs);                       // A-046, A-047
+    this.norm=1/((1000/Math.hypot(1000,818))*(1000/Math.hypot(1000,77))/Math.hypot(1,1000/top)); // unity at 1 kHz
+    this.hiss=Math.pow(10,-62/20)*Math.sqrt((fs/2)/2700);                              // A-048: -62 dBFS in 300-3000 Hz
+    this.env=0;this.atk=1-Math.exp(-1/(fs*.001));this.rel=Math.exp(-1/(fs*1.4));this.kn=Math.pow(10,-1/20); // A-028: knee -1 dBFS, release ~1.4 s
+    const lo=Math.min(2800,fs*.42),lo2=Math.min(3300,fs*.45);
+    this.b=[bq('hp',225,fs,.5412),bq('hp',225,fs,1.3066),bq('lp',lo,fs,.5412),bq('lp',lo,fs,1.3066),bq('lp',lo2,fs,.7071)]; // A-027: ~225-2550 Hz band
+    this.step=fs/SR;this.n=0;this.next=0;this.prev=0;this.out=[];this.spare=null;
+  }
+  gauss(){if(this.spare!==null){const s=this.spare;this.spare=null;return s}const u=Math.random()||1e-12,v=Math.random(),r=Math.sqrt(-2*Math.log(u));this.spare=r*Math.sin(2*Math.PI*v);return r*Math.cos(2*Math.PI*v)}
+  push(buf){const b=this.b;for(let i=0;i<buf.length;i++){
+    let x=this.l1(this.h2(this.h1(buf[i]*this.cal)))*this.norm+this.gauss()*this.hiss;
+    x=x>0?knee(x,7.16,.8):-knee(-x,2.87,.65);                                          // A-051: +17.1 / +9.15 dBFS
+    if(x>this.env)this.env+=(x-this.env)*this.atk;else this.env*=this.rel;               // half-wave, positive peaks (A-036)
+    if(this.env>this.kn)x*=this.kn/this.env;
+    x=b[4](b[3](b[2](b[1](b[0](x)))));
+    while(this.next<=this.n){const f=this.next-(this.n-1);this.out.push(mu8(this.prev+(x-this.prev)*f));this.next+=this.step}
+    this.prev=x;this.n++}}
 }
 /*END*/
 
 const $=i=>document.getElementById(i);
-const MAXS=3600,MAXI=99,SPEEDS=[.75,.88,1,1.25,1.5];
-const st=Object.assign({sens:3,speed:3,vol:.7,ear:false,beep:true,h24:false,modeSel:'norm',speedSw:false,hold:false},(()=>{try{return JSON.parse(localStorage.getItem('dr60s')||'{}')}catch(e){return{}}})());
-const swMap={swHold:'hold',swSpd:'speedSw',swSens:'sens',swMode:'modeSel',swEar:'ear'};
-const setSens=()=>{if(rec&&rec.front)rec.front.g=Math.pow(10,SENS_DB[st.sens-1]/20)*1.6;saveSt()};
+const MAXS=3600,MAXI=99,SPEEDS=[.6,.8,1,1.2,1.4]; // A-054: 3/5 ... 7/5, pitch moves with speed
+const st=Object.assign({sens:3,speed:3,vol:.3,ear:false,beep:true,h24:false,modeSel:'norm',speedSw:false,hold:false,vasOn:true,cal:20},(()=>{try{return JSON.parse(localStorage.getItem('dr60s')||'{}')}catch(e){return{}}})());
+if(st.modeSel==='vas')st.modeSel='norm';           // the real unit has no VAS position (A-008)
+if(!st.v2){st.v2=1;st.vol=.3;st.vasOn=true}         // one-time move to the circuit's volume law
+const swMap={swHold:'hold',swSpd:'speedSw',swSens:'sens',swMode:'modeSel',swEar:'ear',swVas:'vasOn'};
 const saveSt=()=>{try{localStorage.setItem('dr60s',JSON.stringify(st))}catch(e){}};
+const setSens=()=>saveSt();                          // sensitivity moves the VAS threshold only (A-022, A-033 H2)
 let items=[],sel=0,mode='stop',msg=null,rec=null,P=null,paused=null,erase=null,lockArm=false,setStep=0,showRemain=false,info=null,ctx=null,out=null,cache=new Map();
 
 /* storage */
@@ -252,30 +299,41 @@ const idb=()=>new Promise(res=>{try{const r=indexedDB.open('dr60',1);r.onupgrade
 const dbPut=it=>{try{db&&db.transaction('items','readwrite').objectStore('items').put(it)}catch(e){}};
 const dbDel=id=>{try{db&&db.transaction('items','readwrite').objectStore('items').delete(id)}catch(e){}};
 const dbAll=()=>new Promise(res=>{try{const q=db.transaction('items').objectStore('items').getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>res([])}catch(e){res([])}});
-const len=it=>it.n*FR/SR;
-const used=()=>items.reduce((s,it)=>s+Math.ceil(len(it)),0);
-const remain=()=>MAXS-used()-(rec?Math.ceil(rec.frames.length*FR/SR):0);
+const len=it=>it.n*cfgOf(it).FR/SR;
+const used=()=>items.reduce((s,it)=>s+len(it),0);   // capacity in stored device time (A-038)
+const recLen=()=>rec?(rec.frames.length*CFG2.FR+rec.buf.length)/SR:0;
+const remain=()=>MAXS-used()-recLen();
 const fmt=s=>{s=Math.max(0,Math.floor(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
 const pad2=n=>String(n).padStart(2,'0');
 
-/* audio */
+/* audio: stages 10-13 */
+const rbj=(type,f,fs,Q)=>{const w=2*Math.PI*f/fs,cs=Math.cos(w),al=Math.sin(w)/(2*Q),a0=1+al,b0=type=='lp'?(1-cs)/2:(1+cs)/2,b1=type=='lp'?1-cs:-(1+cs);return[[b0/a0,b1/a0,b0/a0],[1,-2*cs/a0,(1-al)/a0]]};
+const ihp1=(fc,fs)=>{const k=Math.tan(Math.PI*fc/fs),b0=1/(1+k);return[[b0,-b0],[1,(k-1)/(k+1)]]};
+const ishelf=(fz,fp,fs)=>{const K=2*fs,wz=2*Math.PI*fz,wp=2*Math.PI*fp,n=1+K/wp;return[[(1+K/wz)/n,(1-K/wz)/n],[1,(1-K/wp)/n]]};
+const spkGain=p=>p*13.6/(1+5*p*(1-p));               // NJM2113, 22.7 dB at the top, loaded 50k law (A-031, A-044)
+const earGain=p=>p*26.4/(26.4+50*p*(1-p));           // earphone follower branch (A-044)
 function ac(){
   if(ctx)return ctx;
-  ctx=new (window.AudioContext||window.webkitAudioContext)();
-  const recon=ctx.createBiquadFilter();recon.type='lowpass';recon.frequency.value=3000;recon.Q.value=.707;
-  const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=550;hp.Q.value=1.4;
-  const pk=ctx.createBiquadFilter();pk.type='peaking';pk.frequency.value=2600;pk.gain.value=5;pk.Q.value=1;
-  const ws=ctx.createWaveShaper();const cv=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;cv[i]=Math.tanh(x*2.2)/Math.tanh(2.2)}ws.curve=cv;
-  const spk=ctx.createGain(),ear=ctx.createGain(),vol=ctx.createGain();
-  recon.connect(hp);hp.connect(pk);pk.connect(ws);ws.connect(spk);spk.connect(vol);recon.connect(ear);ear.connect(vol);vol.connect(ctx.destination);
-  out={recon,spk,ear,vol};applyOut();return ctx;
+  ctx=new (window.AudioContext||window.webkitAudioContext)();const fs=ctx.sampleRate,I=c=>ctx.createIIRFilter(c[0],c[1]);
+  const r1=I(rbj('lp',2800,fs,.5412)),r2=I(rbj('lp',2800,fs,1.3066));r1.connect(r2);      // receive low-pass (A-027), passes DC
+  const spkPre=ctx.createGain(),h159=I(ihp1(159,fs)),ws=ctx.createWaveShaper();
+  const cv=new Float32Array(4097);for(let i=0;i<4097;i++){const v=(i/2048-1)*2.3;cv[i]=Math.sign(v)*knee(Math.abs(v),1.15,.85)/1.15}ws.curve=cv; // 1.15 V ceiling, knee at 0.85 (A-031)
+  const res=I(rbj('hp',750,fs,1.8)),sh=I(ishelf(780,1310,fs)),spkN=ctx.createGain();     // speaker template (A-010)
+  let pk=0;for(let f=100;f<3000;f+=5){const x=f/750,h=x*x/Math.hypot(1-x*x,x/1.8),s=Math.hypot(1,f/780)/Math.hypot(1,f/1310);pk=Math.max(pk,h*s)}spkN.gain.value=1/pk;
+  const earPre=ctx.createGain(),e1=I(ihp1(120,fs)),e2=I(ihp1(280,fs));                    // earphone corners (A-032)
+  const spkSw=ctx.createGain(),earSw=ctx.createGain(),master=ctx.createGain();master.gain.value=.9;
+  r2.connect(spkPre);spkPre.connect(h159);h159.connect(ws);ws.connect(res);res.connect(sh);sh.connect(spkN);spkN.connect(spkSw);spkSw.connect(master);
+  r2.connect(earPre);earPre.connect(e1);e1.connect(e2);e2.connect(earSw);earSw.connect(master);master.connect(ctx.destination);
+  out={recon:r1,spkPre,earPre,spkSw,earSw};applyOut(true);return ctx;
 }
-function applyOut(){if(!out)return;out.spk.gain.value=st.ear?0:1;out.ear.gain.value=st.ear?.8:0;out.vol.gain.value=st.vol*st.vol*1.6}
-function beep(){if(!st.beep)return;try{const c=ac(),o=c.createOscillator(),g=c.createGain();o.type='square';o.frequency.value=2700;g.gain.value=.06*st.vol;o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.05)}catch(e){}}
-function pcmOf(it){if(!cache.has(it.id))cache.set(it.id,decodeAll(it.data,it.n));return cache.get(it.id)}
+function applyOut(now){if(!out)return;const t=ctx.currentTime,set=(p,v)=>now?p.setValueAtTime(v,t):p.setTargetAtTime(v,t,.006);
+  set(out.spkSw.gain,st.ear?0:1);set(out.earSw.gain,st.ear?1:0);set(out.spkPre.gain,spkGain(st.vol)/2.3);set(out.earPre.gain,earGain(st.vol))}
+function beep(){if(!st.beep)return;try{const c=ac(),o=c.createOscillator(),g=c.createGain();o.type='square';o.frequency.value=2700;g.gain.value=.05;o.connect(g);g.connect(out.recon);o.start();o.stop(c.currentTime+.05)}catch(e){}}
+function pcmOf(it){if(!cache.has(it.id))cache.set(it.id,decodeAll(it.data,it.n,cfgOf(it)));return cache.get(it.id)}
 function bufOf(it){const pcm=pcmOf(it),fs=ctx.sampleRate,n=Math.floor(pcm.length*fs/SR),b=ctx.createBuffer(1,Math.max(1,n),fs),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=pcm[Math.floor(i*SR/fs)];return b}
 const rate=()=>st.speedSw?SPEEDS[st.speed-1]:1;
 const pos=()=>P?Math.min(P.len,P.off+(ctx.currentTime-P.t0)*P.rate):0;
+function setRate(){if(!P)return;const p=pos(),r=rate(),t=ctx.currentTime,pr=P.src.playbackRate;P.off=p;P.t0=t;P.rate=r;pr.cancelScheduledValues(t);pr.setValueAtTime(pr.value,t);pr.linearRampToValueAtTime(r,t+.02)}
 function startPlay(idx,off=0,scan=false){
   stopSrc();const it=items[idx];if(!it)return;ac();if(ctx.state==='suspended')ctx.resume();
   sel=idx;const src=ctx.createBufferSource();src.buffer=bufOf(it);const r=rate();src.playbackRate.value=r;src.connect(out.recon);
@@ -288,20 +346,21 @@ function ended(){const s=P.scan,i=P.idx;stopSrc();if(s&&i+1<items.length)startPl
 function stopSrc(){if(P){P.manual=true;try{P.src.stop()}catch(e){}P.src.disconnect();P=null}}
 function seek(t){if(!P)return;const{idx}=P;startPlay(idx,t)}
 
-/* recording */
-const VAS_THR=.006,HANG=75; // 75 frames = 2.0 s of silence before VAS pauses
-function canRec(){if(items.length>=MAXI||remain()<1){flash('FULL');return false}return true}
-function newRec(src){rec={enc:new Enc(),front:null,frames:[],hang:0,vasPause:false,src};mode='rec';showRemain=false}
+/* recording: VAS (stage 5) at the 6 kHz PCM, then the coder */
+const HANG=6000,ONSET=120;                            // A-023 hang 1.0 s, A-024 onset 20 ms with no pre-roll
+const vasThr=()=>Math.pow(10,(-40+(3-st.sens)*3)/20); // A-022: peak -34/-37/-40/-43/-46 dBFS at levels 1-5
+function canRec(){if(items.length>=MAXI||remain()<.02){flash('FULL');return false}return true}
+function newRec(src,front){rec={enc:new Enc(CFG2),front,frames:[],buf:[],g:{on:true,hang:HANG,onset:0},vasPause:false,src};mode='rec';showRemain=false} // A-025 starts recording
 function feedFrames(){
-  const f=rec.front;
-  while(f.out.length>=FR){
-    const s=Float32Array.from(f.out.splice(0,FR));
-    let e=0;for(const x of s)e+=x*x;const rms=Math.sqrt(e/FR);
-    let keep=true;
-    if(st.modeSel==='vas'){if(rms>VAS_THR){rec.hang=HANG}else if(rec.hang>0)rec.hang--;keep=rec.hang>0;rec.vasPause=!keep}
-    if(keep)rec.frames.push(rec.enc.frame(s));else{rec.enc.hist.copyWithin(0,FR);rec.enc.hist.set(s,80)}
-    if(items.length>=MAXI||remain()<1){stopRec('FULL');return}
+  const f=rec.front,o=f.out,g=rec.g,thr=vasThr(),FRn=CFG2.FR,vas=st.vasOn;
+  for(let i=0;i<o.length;i++){const s=o[i],a=Math.abs(s);let keep=true;
+    if(vas){if(g.on){if(a>=thr)g.hang=HANG;else if(--g.hang<=0)g.on=false;keep=g.on}
+      else{keep=false;if(g.onset>0){if(--g.onset===0){g.on=true;g.hang=HANG}}else if(a>=thr)g.onset=ONSET}}
+    rec.vasPause=!keep;
+    if(keep){rec.buf.push(s);if(rec.buf.length===FRn){rec.frames.push(rec.enc.frame(Float32Array.from(rec.buf)));rec.buf.length=0;
+      if(remain()<.02){o.length=0;stopRec('FULL');return}}}
   }
+  o.length=0;
 }
 async function startRec(){
   if(!canRec())return;stopSrc();paused=null;
@@ -309,7 +368,7 @@ async function startRec(){
   let stream;
   try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
   catch(e){flash('NO MIC',2500);$('micNote').style.color='#ffb3ab';$('micNote').scrollIntoView({behavior:'smooth',block:'center'});return}
-  newRec('mic');rec.stream=stream;rec.front=new Front(ctx.sampleRate,st.sens);
+  newRec('mic',new Front(ctx.sampleRate,st.cal));rec.stream=stream;
   const srcN=ctx.createMediaStreamSource(stream),sp=ctx.createScriptProcessor(4096,1,1),z=ctx.createGain();z.gain.value=0;
   sp.onaudioprocess=e=>{if(!rec||rec.sp!==sp)return;rec.front.push(e.inputBuffer.getChannelData(0));feedFrames()};
   srcN.connect(sp);sp.connect(z);z.connect(ctx.destination);rec.sp=sp;rec.nodes=[srcN,sp,z];
@@ -318,9 +377,10 @@ async function startRec(){
 function stopRec(why){
   if(!rec)return;const r=rec;rec=null;
   if(r.stream)r.stream.getTracks().forEach(t=>t.stop());if(r.nodes)r.nodes.forEach(n=>{try{n.disconnect()}catch(e){}});r.cancel=true;
+  if(r.buf.length){while(r.buf.length<CFG2.FR)r.buf.push(0);r.frames.push(r.enc.frame(Float32Array.from(r.buf)))} // the stop completes the last frame with silence
   mode='stop';
-  if(r.frames.length){const data=new Uint8Array(r.frames.length*FB);r.frames.forEach((b,i)=>data.set(b,i*FB));
-    const it={id:Date.now()+'-'+Math.random().toString(36).slice(2,6),t:Date.now(),data,n:r.frames.length,lock:false};
+  if(r.frames.length){const FBn=CFG2.FB,data=new Uint8Array(r.frames.length*FBn);r.frames.forEach((b,i)=>data.set(b,i*FBn));
+    const it={id:Date.now()+'-'+Math.random().toString(36).slice(2,6),t:Date.now(),data,n:r.frames.length,lock:false,fmt:2};
     items.push(it);dbPut(it);sel=items.length-1;info={it,t0:performance.now()}}
   if(why)flash(why);
   renderList();render();
@@ -328,7 +388,7 @@ function stopRec(why){
 async function feedFile(file){
   if(rec||!canRec())return;ac();stopSrc();
   let ab;try{ab=await ctx.decodeAudioData(await file.arrayBuffer())}catch(e){flash('ERR',2000);return}
-  newRec('file');rec.front=new Front(ab.sampleRate,st.sens);const r=rec;
+  newRec('file',new Front(ab.sampleRate,0));const r=rec;   // a file's full scale is the codec's full scale
   const n=ab.numberOfChannels,L=ab.length,ch=[...Array(n)].map((_,i)=>ab.getChannelData(i)),CH=ab.sampleRate;
   for(let o=0;o<L;o+=CH){
     if(r.cancel)return;const m=Math.min(CH,L-o),b=new Float32Array(m);
@@ -345,8 +405,8 @@ function render(){
   const now=performance.now();if(msg&&now>msg.until)msg=null;
   let num='',numBk=false,tot='',main='',on={},bk={};
   const cur=items[sel];
-  if(st.modeSel==='vas')on.vas=1;if(st.hold)on.hold=1;
-  if(rec){num=pad2(items.length+1);const el=rec.frames.length*FR/SR,rm=remain();main=(showRemain||rm<600)?'-'+fmt(rm):fmt(el);if(rec.vasPause)bk.rec=1;else on.rec=1}
+  if(st.hold)on.hold=1;
+  if(rec){num=pad2(items.length+1);const el=recLen(),rm=remain();main=(showRemain||rm<600)?'-'+fmt(rm):fmt(el);if(rec.vasPause)bk.rec=1;else on.rec=1}
   else if(setStep){const d=new Date();num=pad2(items.length);if(setStep===1)main='MIC '+st.sens;else if(setStep===2)main=pad2(d.getMonth()+1)+'-'+pad2(d.getDate());else if(setStep===3)main=st.h24?'24H':'12H';else{let h=d.getHours();if(!st.h24){if(h>=12)on.pm=1;h=h%12||12}main=h+':'+pad2(d.getMinutes())}}
   else if(erase){num=pad2(sel+1);numBk=!erase.all;main=erase.all?'ALL':fmt(cur?len(cur):0);bk.erase=1}
   else if(lockArm&&cur){num=pad2(sel+1);numBk=true;main=fmt(len(cur));bk.lock=1}
@@ -359,7 +419,7 @@ function render(){
   if(msg)main=msg.t;
   if(items.length)tot='/'+pad2(items.length);
   $('num').textContent=num;$('num').classList.toggle('bk',numBk);$('tot').textContent=tot;$('main').textContent=main;
-  for(const k of['rec','vas','lock','hold','erase','pm']){const e=ind(k);e.className=bk[k]?'bk':on[k]?'on':''}
+  for(const k of['rec','lock','hold','erase','pm']){const e=ind(k);e.className=bk[k]?'bk':on[k]?'on':''}
   $('micI').textContent='MIC '+st.sens;$('spdI').textContent='SPEED '+st.speed;$('spdI').className=st.speedSw?'on':'';$('earI').className=st.ear?'on':'';
   const L=$('lamp');L.className='lamp'+(rec?(rec.vasPause?' on blink':' on'):'');
   $('hint').textContent=hint();
@@ -368,7 +428,7 @@ function render(){
 }
 function hint(){
   if(st.hold)return'HOLD is on. Slide it off to use the buttons.';
-  if(rec)return rec.src==='file'?'Running the file through the mic chain…':(st.modeSel==='vas'?'VAS: recording pauses in silence (lamp flashes). ':'')+'Press REC to stop. MODE shows time left.';
+  if(rec)return rec.src==='file'?'Running the file through the mic chain…':(st.vasOn?'VAS pauses recording 1 s after sound stops (lamp flashes); the first 20 ms of the next sound is lost. ':'')+'Press REC to stop. MODE shows time left.';
   if(erase)return erase.all?'Press ERASE to delete all unlocked items. Turn dial back for one item. Tap dial to cancel.':'Press ERASE again to delete this item. Turn dial forward for ALL. Tap dial to cancel.';
   if(setStep===1)return'Turn dial to set mic sensitivity 1–5, tap dial to set.';
   if(setStep)return'Clock follows your phone. Turn the dial on 12H/24H to switch. MODE steps on.';
@@ -408,7 +468,7 @@ function turn(dir,fast){
   if(setStep===1){st.sens=Math.max(1,Math.min(5,st.sens+dir));setSens();render();return}
   if(setStep===3){st.h24=!st.h24;saveSt();render();return}
   if(P){
-    if(st.speedSw&&!P.scan){st.speed=Math.max(1,Math.min(5,st.speed+dir));saveSt();const p=pos();P.off=p;P.t0=ctx.currentTime;P.rate=rate();P.src.playbackRate.value=P.rate;render();return}
+    if(st.speedSw&&!P.scan){st.speed=Math.max(1,Math.min(5,st.speed+dir));saveSt();setRate();render();return}
     if(fast){seek(pos()+10*dir)}
     else if(dir>0){if(P.idx+1<items.length)startPlay(P.idx+1);}
     else{if(pos()<3&&P.idx>0)startPlay(P.idx-1);else startPlay(P.idx,0)}
@@ -448,11 +508,12 @@ function dialHold(){
   k.onkeydown=e=>{const d=e.key==='ArrowUp'||e.key==='ArrowRight'?.05:e.key==='ArrowDown'||e.key==='ArrowLeft'?-.05:0;if(d){e.preventDefault();st.vol=Math.max(0,Math.min(1,st.vol+d));applyOut();saveSt();render()}};
 }
 for(const id in swMap)$(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;const key=swMap[id],v=b.dataset.v;
-  if(key!=='hold'&&key!=='ear'&&st.hold){flash('HOLD');render();return}
+  if(key!=='hold'&&key!=='ear'&&key!=='vasOn'&&st.hold){flash('HOLD');render();return}
   st[key]=key==='sens'?+v:typeof st[key]==='boolean'?v==='on':v;
+  if(key==='vasOn'&&rec)rec.g={on:true,hang:HANG,onset:0};
   if(key==='sens'){setSens();flash('MIC '+st.sens,1000)}
   if(key==='modeSel'){lockArm=false;setStep=0;erase=null}
-  if(key==='speedSw'&&P){P.off=pos();P.t0=ctx.currentTime;P.rate=rate();P.src.playbackRate.value=P.rate}
+  if(key==='speedSw')setRate();
   saveSt();applyOut();render()};
 
 /* back panel */
@@ -480,6 +541,7 @@ $('fileIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f){if(st
   arm=0;b.textContent='Reset and format memory';stopRec();stopSrc();items.forEach(i=>dbDel(i.id));items=[];cache.clear();sel=0;paused=null;
   Object.assign(st,{sens:3,speed:3,h24:false});saveSt();flash('SORRY',1500);renderList();render()}}
 
+{const c=$('cal');c.value=st.cal;$('calV').textContent=(st.cal>0?'+':'')+st.cal+' dB';c.oninput=()=>{st.cal=+c.value;$('calV').textContent=(st.cal>0?'+':'')+st.cal+' dB';if(rec&&rec.src==='mic')rec.front.cal=Math.pow(10,st.cal/20);saveSt()}}
 setInterval(()=>{if(rec||P||msg||info||erase||lockArm||setStep)render()},120);
 render();renderList();
 idb().then(dbAll).then(a=>{items=a.sort((x,y)=>x.t-y.t);renderList();render()});
